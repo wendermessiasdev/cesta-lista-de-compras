@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function validItem() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['name', 'category', 'quantity', 'price_cents', 'checked', 'createdAt'])
+        && data.keys().hasAll(['name', 'category', 'quantity', 'price_cents', 'checked', 'createdAt'])
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.category in ['Mercearia', 'Laticínios', 'Hortifruti', 'Padaria', 'Outros']
+        && data.quantity is int && data.quantity >= 1 && data.quantity <= 9999
+        && data.price_cents is int && data.price_cents >= 0 && data.price_cents <= 100000000
+        && data.checked is bool && data.createdAt is timestamp;
+    }
+    match /users/{uid}/items/{itemId} {
+      allow read, delete: if isOwner(uid);
+      allow create: if isOwner(uid) && validItem() && request.resource.data.createdAt == request.time;
+      allow update: if isOwner(uid) && validItem() && request.resource.data.createdAt == resource.data.createdAt;
+    }
+  }
+}
