@@ -1,6 +1,12 @@
 # Cesta
 
-Aplicativo web de lista de compras com login Google e armazenamento no Cloud Firestore. Permite adicionar, editar e marcar produtos, calcular subtotais e consultar o resumo por categoria.
+Aplicativo web de lista de compras com login Google e armazenamento no Cloud Firestore. Permite adicionar, editar e marcar produtos, calcular subtotais e consultar o resumo da compra.
+
+## Comando de voz
+
+Na lista, toque em **Voz** e depois em **Falar**. O navegador solicitará acesso ao microfone e poderá usar seu serviço de reconhecimento de fala. Também é possível digitar comandos quando o reconhecimento estiver indisponível.
+
+Exemplos incluem “Adicione dois quilos de maçã a cinco reais o quilo”, “Marque o pão como comprado”, “Remova a carne”, “Altere a quantidade de maçã para dois quilos” e “Quanto está o total?”. Confira as ações e informe o preço quando necessário antes de confirmar. Nomes duplicados precisam ser editados diretamente na lista.
 
 ## Firebase
 

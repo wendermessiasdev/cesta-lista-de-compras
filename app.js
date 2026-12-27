@@ -1,6 +1,7 @@
 import { heroArt, productArt } from './art.js';
 import * as firebase from './firebase-client.js';
 import { itemUnit, quantityToStorage, quantityInput, quantityLabel, lineTotal, total } from './shopping.js';
+import { createVoiceControl } from './voice-ui.js';
 
 const icons = {
   basket:'<path d="m3 10 2 10h14l2-10H3Zm5 0 4-7 4 7M9 13l1 4m5-4-1 4"/>',
@@ -15,7 +16,8 @@ const icons = {
   wallet:'<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M5 6V4h13m3 8h-5a2 2 0 0 0 0 4h5"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
-  check:'<path d="m5 12 4 4L19 6"/>'
+  check:'<path d="m5 12 4 4L19 6"/>',
+  mic:'<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/>'
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || ''}</svg>`;
 const artFor = name => {
@@ -101,7 +103,8 @@ function listView() {
   const visible = items;
   return `<section class="section">
     <div class="section-head"><div><h2>Itens da lista</h2><p>Gerencie produtos, quantidades e preços.</p></div>
-    <button class="primary" data-action="add">${icon('plus')} Adicionar item</button></div>
+    <div class="list-actions"><button class="secondary" data-action="voice">${icon('mic')} Voz</button>
+    <button class="primary" data-action="add">${icon('plus')} Adicionar item</button></div></div>
     <div class="list-card">
       <div class="table-head"><span>Produto</span><span>Qtd.</span><span>Preço</span><span>Subtotal</span><span></span></div>
       ${visible.length ? visible.map(rowView).join('') : '<div class="empty">Sua lista está vazia. Adicione o primeiro item.</div>'}
@@ -265,12 +268,14 @@ function openSettings() {
   };
   settingsDialog.showModal();
 }
+const voiceControl = createVoiceControl({getItems:() => items, saveItem, deleteItem, render, toast, escape, money, priceToCents, icon, uuid});
 document.addEventListener('click', e => {
   const button = e.target.closest('button'); if (!button) return;
   if (button.dataset.close === 'item') itemDialog.close();
   if (button.dataset.close === 'settings') settingsDialog.close();
   if (button.dataset.page) { page = button.dataset.page; render(); }
   if (button.dataset.action === 'add') openItem();
+  if (button.dataset.action === 'voice') voiceControl.open();
   if (button.dataset.action === 'settings') openSettings();
   if (button.dataset.action === 'google') googleLogin();
   if (button.dataset.action === 'retry') loadUser(currentUser);
