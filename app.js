@@ -1,5 +1,6 @@
 import { heroArt, productArt } from './art.js';
 import * as firebase from './firebase-client.js';
+import { itemUnit, quantityToStorage, quantityInput, quantityLabel, lineTotal, total } from './shopping.js';
 
 const icons = {
   basket:'<path d="m3 10 2 10h14l2-10H3Zm5 0 4-7 4 7M9 13l1 4m5-4-1 4"/>',
@@ -17,7 +18,6 @@ const icons = {
   check:'<path d="m5 12 4 4L19 6"/>'
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || ''}</svg>`;
-const categories = ['Mercearia','Laticínios','Hortifruti','Padaria','Outros'];
 const artFor = name => {
   const n = name.toLocaleLowerCase('pt-BR');
   if (/tomate|extrato|molho/.test(n)) return 'tomato';
@@ -39,7 +39,7 @@ if (!Array.isArray(localItems)) localItems = [];
 let currentUser = null;
 let items = [];
 let authState = 'loading';
-let page = 'list', filter = 'Todas', busy = false, toastTimer;
+let page = 'list', busy = false, toastTimer;
 const app = document.querySelector('#app');
 const itemDialog = document.querySelector('#item-dialog');
 const settingsDialog = document.querySelector('#settings-dialog');
@@ -47,7 +47,6 @@ function toast(message) {
   const el = document.querySelector('#toast'); el.textContent = message; el.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
 }
-function total(rows) { return rows.reduce((sum, i) => sum + i.quantity * i.price_cents, 0); }
 const googleMark = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.5 30.2.5 24 .5 14.7.5 6.6 5.8 2.7 13.5l7.8 6C12.4 13.6 17.7 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.9 7.2l7.6 5.9c4.5-4.2 7.1-10.3 7.1-17.6Z"/><path fill="#FBBC05" d="M10.5 28.5a14.7 14.7 0 0 1 0-9l-7.8-6a24 24 0 0 0 0 21l7.8-6Z"/><path fill="#34A853" d="M24 47.5c6.5 0 12-2.1 15.4-5.4l-7.6-5.9c-2.1 1.4-4.7 2.2-7.8 2.2-6.3 0-11.6-4.1-13.5-9.9l-7.8 6C6.6 42.2 14.7 47.5 24 47.5Z"/></svg>`;
 function loginView() {
   const loading = authState === 'loading';
@@ -55,7 +54,7 @@ function loginView() {
   return `<div class="login-shell">
     <header class="login-header"><div class="brand"><div class="brand-mark">${icon('basket')}</div><div><div class="brand-name">Cesta</div><div class="brand-sub">Compras do dia a dia</div></div></div></header>
     <main class="login-main"><div class="login-card">
-      <div class="login-visual"><div class="login-art">${heroArt}</div><div class="login-visual-copy"><div class="eyebrow">Planejamento doméstico</div><h1>Sua compra, organizada.</h1><p>Liste os produtos, acompanhe os preços e confira o total em um só lugar.</p></div></div>
+      <div class="login-visual"><div class="login-art">${heroArt}</div><div class="login-visual-copy"><div class="eyebrow">Planejamento doméstico</div><h1>Torne suas compras mais fáceis.</h1><p>Liste os produtos, acompanhe os preços e confira o total em um só lugar.</p></div></div>
       <div class="login-content"><div class="eyebrow">Bem-vindo ao Cesta</div><h2>${failed ? 'Não foi possível carregar' : 'Entre na sua conta'}</h2><p>Acesse sua lista de compras com sua conta Google.</p>
         ${failed ? `<button class="google-button" data-action="${authState === 'data-error' ? 'retry' : 'reload'}">Tentar novamente</button>` : `<button class="google-button" data-action="google" ${loading ? 'disabled' : ''}>${googleMark} ${loading ? 'Carregando…' : 'Continuar com Google'}</button>`}
         ${authState === 'data-error' ? '<button class="secondary" data-action="signout">Sair da conta</button>' : ''}
@@ -79,7 +78,7 @@ function render() {
         <button data-page="summary" class="${page === 'summary' ? 'active' : ''}" ${page === 'summary' ? 'aria-current="page"' : ''}>${icon('chart')} Resumo da compra</button>
         <button data-action="settings">${icon('settings')} Minha conta</button>
       </nav>
-      <div class="sidebar-bottom"><div class="storage-head"><span class="status-dot"></span>Conta Google</div><p>Sua lista está vinculada à sua conta.</p></div>
+      <div class="sidebar-bottom"><div class="storage-head"><span class="status-dot"></span>Conta Google</div><p class="account-email">${escape(currentUser?.email || 'Conta conectada')}</p></div>
     </aside>
     <main class="workspace">
       <header class="topbar"><div class="crumb">Meu espaço ${icon('chevron')} <strong>${title}</strong></div>
@@ -99,14 +98,13 @@ function render() {
   </div>`;
 }
 function listView() {
-  const visible = filter === 'Todas' ? items : items.filter(i => i.category === filter);
+  const visible = items;
   return `<section class="section">
     <div class="section-head"><div><h2>Itens da lista</h2><p>Gerencie produtos, quantidades e preços.</p></div>
     <button class="primary" data-action="add">${icon('plus')} Adicionar item</button></div>
-    <div class="filters" aria-label="Filtrar por categoria">${['Todas',...categories].map(c => `<button class="chip ${filter === c ? 'active' : ''}" data-filter="${c}" aria-pressed="${filter === c}">${c}</button>`).join('')}</div>
     <div class="list-card">
-      <div class="table-head"><span>Produto</span><span>Qtd.</span><span>Valor unit.</span><span>Subtotal</span><span></span></div>
-      ${visible.length ? visible.map(rowView).join('') : '<div class="empty">' + (items.length ? 'Nenhum item nesta categoria.' : 'Sua lista está vazia. Adicione o primeiro item.') + '</div>'}
+      <div class="table-head"><span>Produto</span><span>Qtd.</span><span>Preço</span><span>Subtotal</span><span></span></div>
+      ${visible.length ? visible.map(rowView).join('') : '<div class="empty">Sua lista está vazia. Adicione o primeiro item.</div>'}
       <div class="list-foot"><span>${visible.length} de ${items.length} itens</span><strong>${money(total(visible))}</strong></div>
     </div>
     <div class="hint">${icon('info')} Marque a caixa de um produto quando colocá-lo no carrinho.</div>
@@ -116,23 +114,24 @@ function rowView(i) {
   const art = artFor(i.name);
   return `<div class="item-row">
     <div class="item-main"><input type="checkbox" class="check-item" data-check="${escape(i.id)}" aria-label="Marcar ${escape(i.name)} como comprado" ${i.checked ? 'checked' : ''}>
-    <div class="product-art ${art}">${productArt(art)}</div><div><div class="item-name">${escape(i.name)}</div><div class="item-category">${escape(i.category)}</div><div class="mobile-price">${money(i.price_cents)} / un.</div></div></div>
-    <span class="quantity">${i.quantity}</span><span class="money unit-price">${money(i.price_cents)}</span>
-    <span class="money row-total">${money(i.quantity * i.price_cents)}</span>
+    <div class="product-art ${art}">${productArt(art)}</div><div><div class="item-name">${escape(i.name)}</div><div class="mobile-price">${money(i.price_cents)} / ${itemUnit(i)}</div></div></div>
+    <span class="quantity">${quantityLabel(i)}</span><span class="money unit-price">${money(i.price_cents)} / ${itemUnit(i)}</span>
+    <span class="money row-total">${money(lineTotal(i))}</span>
     <div class="row-actions"><button class="icon-button" data-edit="${escape(i.id)}" aria-label="Editar ${escape(i.name)}" title="Editar item">${icon('edit')}</button></div>
   </div>`;
 }
 function summaryView() {
   const checked = items.filter(i => i.checked);
-  const groups = categories.map(category => ({category, value:total(items.filter(i => i.category === category))})).filter(g => g.value > 0).sort((a,b) => b.value-a.value);
+  const breakdown = [...items].sort((a,b) => lineTotal(b)-lineTotal(a));
+  const grandTotal = total(items);
   return `<section class="section"><div class="section-head"><div><h2>Visão geral</h2><p>Valores calculados a partir dos itens da lista.</p></div><button class="secondary" data-page="list">Ver lista</button></div>
   <div class="summary-grid">
     <div class="stat"><small>Valor no carrinho</small><strong>${money(total(checked))}</strong></div>
     <div class="stat"><small>Valor restante</small><strong>${money(total(items)-total(checked))}</strong></div>
     <div class="stat"><small>Itens comprados</small><strong>${checked.length} / ${items.length}</strong></div>
   </div></section>
-  <section class="section"><div class="section-head"><div><h2>Gastos por categoria</h2><p>Distribuição do valor total da lista.</p></div></div>
-  <div class="summary-list">${groups.length ? groups.map(g => `<div class="bar-row"><div class="bar-title"><span>${g.category}</span><span>${money(g.value)}</span></div><div class="bar-track"><div class="bar-fill" style="width:${g.value / total(items) * 100}%"></div></div></div>`).join('') : '<div class="empty">Adicione itens para ver o resumo.</div>'}</div></section>`;
+  <section class="section"><div class="section-head"><div><h2>Gastos por item</h2><p>Distribuição do valor total da lista.</p></div></div>
+  <div class="summary-list">${breakdown.length ? breakdown.map(i => `<div class="bar-row"><div class="bar-title"><span>${escape(i.name)}</span><span>${money(lineTotal(i))}</span></div><div class="bar-track"><div class="bar-fill" style="width:${grandTotal ? lineTotal(i) / grandTotal * 100 : 0}%"></div></div></div>`).join('') : '<div class="empty">Adicione itens para ver o resumo.</div>'}</div></section>`;
 }
 function dialogHead(title, close) {
   return `<div class="dialog-head"><h2>${title}</h2><button type="button" class="icon-button" data-close="${close}" aria-label="Fechar">${icon('close')}</button></div>`;
@@ -149,29 +148,36 @@ function openItem(id) {
   itemDialog.innerHTML = `${dialogHead(item ? 'Editar item' : 'Adicionar item','item')}
   <form id="item-form"><div class="form-grid">
     <label>Nome do produto<input name="name" maxlength="100" required placeholder="Ex.: Extrato de tomate" value="${escape(item?.name || '')}"></label>
-    <label>Categoria<select name="category">${categories.map(c => `<option ${item?.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
-    <div class="two"><label>Quantidade<input name="quantity" type="number" min="1" max="9999" step="1" required value="${item?.quantity || 1}"></label>
-    <label>Preço unitário (R$)<input name="price" inputmode="decimal" required placeholder="0,00" value="${item ? (item.price_cents/100).toFixed(2).replace('.',',') : ''}"></label></div>
+    <div class="two"><label>Tipo de medida<select name="unit">
+      <option value="un" ${itemUnit(item) === 'un' ? 'selected' : ''}>Unidade</option>
+      <option value="kg" ${itemUnit(item) === 'kg' ? 'selected' : ''}>Quilo (kg)</option>
+    </select></label>
+    <label>Quantidade<input name="quantity" inputmode="decimal" required maxlength="9" value="${quantityInput(item)}"></label></div>
+    <label><span id="price-label">Preço unitário (R$)</span><input name="price" inputmode="decimal" required placeholder="0,00" value="${item ? (item.price_cents/100).toFixed(2).replace('.',',') : ''}"></label>
     <div class="preview" id="preview">Subtotal · ${money(0)}</div><p class="form-error" id="item-error" role="alert"></p>
   </div><div class="dialog-actions">${item ? '<button type="button" class="secondary danger" id="delete-item">Excluir</button>' : ''}
   <button type="button" class="secondary" data-close="item">Cancelar</button><button class="primary" type="submit">Salvar item</button></div></form>`;
   const form = itemDialog.querySelector('form');
   const update = () => {
     const cents = priceToCents(form.elements.price.value);
-    const qty = Number(form.elements.quantity.value);
-    itemDialog.querySelector('#preview').textContent = 'Subtotal · ' + money(Number.isFinite(cents) && qty > 0 ? cents*qty : 0);
+    const unit = form.elements.unit.value;
+    const quantity = quantityToStorage(form.elements.quantity.value,unit);
+    itemDialog.querySelector('#price-label').textContent = unit === 'kg' ? 'Preço por quilo (R$/kg)' : 'Preço unitário (R$)';
+    const subtotal = Number.isFinite(cents) && Number.isFinite(quantity) ? lineTotal({unit,quantity,price_cents:cents}) : 0;
+    itemDialog.querySelector('#preview').textContent = 'Subtotal · ' + money(subtotal);
   };
-  form.addEventListener('input', update); update();
+  form.addEventListener('input', update); form.addEventListener('change', update); update();
   form.addEventListener('submit', async e => {
     e.preventDefault();
-    const name = form.elements.name.value.trim(), quantity = Number(form.elements.quantity.value), price_cents = priceToCents(form.elements.price.value);
+    const name = form.elements.name.value.trim(), unit = form.elements.unit.value;
+    const quantity = quantityToStorage(form.elements.quantity.value,unit), price_cents = priceToCents(form.elements.price.value);
     const error = itemDialog.querySelector('#item-error');
-    if (!name || !Number.isInteger(quantity) || quantity < 1 || quantity > 9999 || !Number.isFinite(price_cents)) {
-      error.textContent = 'Informe um nome, uma quantidade válida e um preço com até duas casas decimais.'; return;
+    if (!name || !Number.isFinite(quantity) || !Number.isFinite(price_cents)) {
+      error.textContent = 'Informe um nome, uma quantidade válida e um preço. Em kg, use até três casas decimais.'; return;
     }
-    const next = {id:item?.id || uuid(),name,category:form.elements.category.value,quantity,price_cents,checked:item?.checked || false};
+    const next = {id:item?.id || uuid(),name,unit,quantity,price_cents,checked:item?.checked || false};
     try {
-      await saveItem(next, Boolean(item)); itemDialog.close(); filter = 'Todas'; render(); toast('Item salvo.');
+      await saveItem(next, Boolean(item)); itemDialog.close(); render(); toast('Item salvo.');
     } catch (err) { error.textContent = err.message; }
   });
   if (item) itemDialog.querySelector('#delete-item').onclick = async () => {
@@ -239,7 +245,7 @@ async function signOut() {
 function openSettings() {
   settingsDialog.innerHTML = dialogHead('Minha conta','settings') +
     '<div class="form-grid"><div class="preview">Conectado com Google</div>' +
-    '<p class="form-note">Sua lista está vinculada à sua conta.</p>' +
+    '<p class="account-email"><strong>E-mail conectado</strong><br>' + escape(currentUser?.email || 'E-mail indisponível') + '</p>' +
     (localItems.length ? '<button class="secondary" id="import-local">Importar lista antiga deste navegador</button>' : '') +
     '<button class="secondary" id="sign-out">Sair da conta</button></div>' +
     '<p class="form-error" id="settings-error" role="alert"></p>';
@@ -264,7 +270,6 @@ document.addEventListener('click', e => {
   if (button.dataset.close === 'item') itemDialog.close();
   if (button.dataset.close === 'settings') settingsDialog.close();
   if (button.dataset.page) { page = button.dataset.page; render(); }
-  if (button.dataset.filter) { filter = button.dataset.filter; render(); }
   if (button.dataset.action === 'add') openItem();
   if (button.dataset.action === 'settings') openSettings();
   if (button.dataset.action === 'google') googleLogin();

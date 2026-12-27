@@ -1,4 +1,5 @@
 import { firebaseConfig } from './firebase-config.js';
+import { itemUnit } from './shopping.js';
 
 // O Firestore só carrega após o login.
 const sdk = 'https://www.gstatic.com/firebasejs/13.5.1/';
@@ -37,8 +38,8 @@ async function collectionRef(uid) {
   return store.collection(db, 'users', uid, 'items');
 }
 function fields(item) {
-  const {name,category,quantity,price_cents,checked} = item;
-  return {name,category,quantity,price_cents,checked};
+  const {name,quantity,price_cents,checked} = item;
+  return {name,unit:itemUnit(item),quantity,price_cents,checked};
 }
 export async function loadItems(uid) {
   const {store} = await getStore();

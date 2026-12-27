@@ -14,11 +14,14 @@ service cloud.firestore {
     }
     function validItem() {
       let data = request.resource.data;
-      return data.keys().hasOnly(['name', 'category', 'quantity', 'price_cents', 'checked', 'createdAt'])
-        && data.keys().hasAll(['name', 'category', 'quantity', 'price_cents', 'checked', 'createdAt'])
+      let unit = data.get('unit', 'un');
+      return data.keys().hasOnly(['name', 'unit', 'category', 'quantity', 'price_cents', 'checked', 'createdAt'])
+        && data.keys().hasAll(['name', 'quantity', 'price_cents', 'checked', 'createdAt'])
         && data.name is string && data.name.size() > 0 && data.name.size() <= 100
-        && data.category in ['Mercearia', 'Laticínios', 'Hortifruti', 'Padaria', 'Outros']
-        && data.quantity is int && data.quantity >= 1 && data.quantity <= 9999
+        && (!('category' in data) || data.category in ['Mercearia', 'Laticínios', 'Hortifruti', 'Padaria', 'Outros'])
+        && unit in ['un', 'kg']
+        && data.quantity is int && data.quantity >= 1
+        && ((unit == 'un' && data.quantity <= 9999) || (unit == 'kg' && data.quantity <= 9999000))
         && data.price_cents is int && data.price_cents >= 0 && data.price_cents <= 100000000
         && data.checked is bool && data.createdAt is timestamp;
     }
